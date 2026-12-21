@@ -431,7 +431,7 @@
       details.open = expanded.indexOf(details.id) !== -1;
       summary.id = 'log-notes-' + i;
       summary.textContent = 'View';
-      summary.setAttribute('aria-label', 'Conditions and notes for observation ' + o.label);
+      summary.setAttribute('aria-label', 'View conditions and notes for observation ' + o.label);
       details.appendChild(summary);
       var list = document.createElement('ul');
       o.settings.forEach(function (level, v) {
@@ -455,7 +455,7 @@
         b.addEventListener('click', function () { replayAt(i); });
       } else {
         b.textContent = 'Restore conditions';
-        b.setAttribute('aria-label', 'Restore observation ' + o.label + '’s conditions');
+        b.setAttribute('aria-label', 'Restore conditions of observation ' + o.label);
         b.addEventListener('click', function () { restoreObservation(i); });
       }
       cell.appendChild(b); tr.appendChild(cell); body.appendChild(tr);
