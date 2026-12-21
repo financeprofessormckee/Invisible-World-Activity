@@ -11,7 +11,8 @@ function ok(condition, text) { assert.ok(condition, text); checks++; }
  try {
   const page=await browser.newPage({viewport:{width:1440,height:1000}}), errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('dialog',d=>d.accept());
+  let declineDialogs=false;
+  page.on('dialog',d=>declineDialogs?d.dismiss():d.accept());
   const url=process.env.ACTIVITY_URL || pathToFileURL(path.join(__dirname,'../index.html')).href;
   await page.goto(url+'?good=wool&seed=AUDIT235');
   ok(await page.locator('details[open]').count()===0, 'all secondary disclosures start closed');
@@ -81,9 +82,25 @@ function ok(condition, text) { assert.ok(condition, text); checks++; }
   ok(!await page.locator('#comparison-explanation').isVisible(), 'new world does not retain revealed explanations');
   ok(await page.locator('details[open]').count()===0, 'new world restores quiet disclosure defaults');
   await page.locator('.world-settings > summary').click();
+  const codeBefore=await page.locator('#scenario-code').textContent();
   await page.locator('#commodity').selectOption('homes');
+  ok(await page.locator('#scenario-code').textContent()===codeBefore, 'choosing a market does not start a world');
+  ok(await page.locator('.world-settings').evaluate(el=>el.open), 'choosing a market leaves World settings open');
+  await page.locator('#start-market').click();
+  ok(await page.locator('#scenario-code').textContent()!==codeBefore, 'Start this market starts a new world');
   ok(await page.locator('#var-0').evaluate(el=>el===document.activeElement), 'market change focuses visible controls after settings collapse');
   ok(await page.locator('details[open]').count()===0, 'market change restores quiet defaults');
+  await page.locator('#observe').click();
+  ok(await page.locator('#log tbody tr').count()===2, 'second observation recorded before switching');
+  await page.locator('.world-settings > summary').click();
+  await page.locator('#commodity').selectOption('wool');
+  declineDialogs=true;
+  await page.locator('#start-market').click();
+  ok(await page.locator('#log tbody tr').count()===2, 'cancelling a market switch keeps the world');
+  ok(await page.locator('#start-market').evaluate(el=>el===document.activeElement), 'cancelling a market switch keeps focus on the button');
+  declineDialogs=false;
+  await page.locator('#start-market').click();
+  ok(await page.locator('#log tbody tr').count()===1, 'confirming a market switch starts a new world');
   await page.locator('.world-settings > summary').click();
   await page.locator('#new-world').click();
   ok(await page.locator('#var-0').evaluate(el=>el===document.activeElement), 'new-world action focuses visible controls');

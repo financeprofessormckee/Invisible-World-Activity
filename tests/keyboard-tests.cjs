@@ -58,6 +58,16 @@ function ok(value, message) { assert.ok(value, message); checks++; }
     await tabTo('play-again'); await page.keyboard.press('Enter');
     ok(await page.locator('#var-0').evaluate(el => el === document.activeElement), 'restart focuses visible controls');
     ok(await page.locator('details[open]').count() === 0, 'restart closes optional tools');
+    // The Market menu can be browsed with arrow keys; only the button starts a world (WCAG 3.2.2).
+    const code = await page.locator('#scenario-code').textContent();
+    await page.locator('.world-settings > summary').focus(); await page.keyboard.press('Enter');
+    await tabTo('commodity'); await page.keyboard.press('ArrowDown');
+    ok(await page.locator('#commodity').inputValue() !== 'wool', 'arrow key moves through the Market menu');
+    ok(await page.locator('#commodity').evaluate(el => el === document.activeElement), 'arrow key leaves focus on the Market menu');
+    ok(await page.locator('#scenario-code').textContent() === code, 'arrow key does not start a world');
+    await tabTo('start-market'); await page.keyboard.press('Enter');
+    ok(await page.locator('#scenario-code').textContent() !== code, 'Start this market starts a world from the keyboard');
+    ok(await page.locator('#var-0').evaluate(el => el === document.activeElement), 'starting a market focuses visible controls');
     await tabTo('observe');
     for (let n = 1; n < IW.CONFIG.maxObservations; n++) await page.keyboard.press('Enter');
     ok(await page.locator('#log tbody tr').count() === IW.CONFIG.maxObservations, 'keyboard reaches the observation cap');

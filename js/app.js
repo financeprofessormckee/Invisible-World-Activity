@@ -690,12 +690,10 @@
     wireLab();
     var sel = $('commodity');
     IW.COMMODITIES.forEach(function (c) { sel.appendChild(new Option(c.name, c.id)); });
-    sel.addEventListener('change', function () {
+    // Choosing a market does nothing until the button is pressed, so arrow keys can browse the menu.
+    $('start-market').addEventListener('click', function () {
       if (state.phase === 'play' && state.observations.length > 1 &&
-          !window.confirm('Switching markets starts a new world and discards this one. Continue?')) {
-        sel.value = state.world.commodity.id;
-        return;
-      }
+          !window.confirm('Switching markets starts a new world and discards this one. Continue?')) return;
       startWorld(sel.value, null);
       $('var-0').focus();
       announce('New ' + state.world.commodity.name.toLowerCase() + ' world, code ' + state.world.code + '.');
