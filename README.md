@@ -3,8 +3,9 @@
 **[Click Here to Launch the Interactive Activity](https://financeprofessormckee.github.io/Invisible-World-Activity/)**
 
 > **Status:** revised development version (November 2026), under review with David Friedman.
-> Not yet accessibility-audited for teaching release. Review notes for this revision are in
-> [REVIEW.md](REVIEW.md).
+> Audited against WCAG 2.2 AA in December 2026 ([ACCESSIBILITY.md](ACCESSIBILITY.md)).
+> It meets every Level A and AA criterion tested; screen readers were not tested.
+> Review notes for this revision are in [REVIEW.md](REVIEW.md).
 
 Discover how controlled changes can identify hidden supply and demand curves from observed market equilibria. Students pick a commodity and set three market conditions: one shifts supply only, one shifts demand only, and the third shifts one, both, or neither. The true curves stay hidden; students see only the equilibrium price and quantity at each point they request, then name which observations trace the supply and demand curves. This revision turns the activity into a controlled-experiment workbench with a quieter default workspace.
 
