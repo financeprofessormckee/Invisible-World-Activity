@@ -50,9 +50,18 @@ function ok(value, message) { assert.ok(value, message); checks++; }
     ok(await page.locator('#results').isVisible(), 'keyboard-only game completes');
     ok(await page.locator('#score').innerText() === '90', 'keyboard score remains 90');
     ok(await page.locator('#results-heading').evaluate(el => el === document.activeElement), 'completion focuses results');
+    // Replay A → B → C with Next, then back with Previous; each button disables itself at its end.
+    await tabTo('next'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+    ok(await page.locator('#prev').evaluate(el => el === document.activeElement), 'last replay step moves focus to Previous');
+    await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+    ok(await page.locator('#next').evaluate(el => el === document.activeElement), 'first replay step moves focus to Next');
     await tabTo('play-again'); await page.keyboard.press('Enter');
     ok(await page.locator('#var-0').evaluate(el => el === document.activeElement), 'restart focuses visible controls');
     ok(await page.locator('details[open]').count() === 0, 'restart closes optional tools');
+    await tabTo('observe');
+    for (let n = 1; n < IW.CONFIG.maxObservations; n++) await page.keyboard.press('Enter');
+    ok(await page.locator('#log tbody tr').count() === IW.CONFIG.maxObservations, 'keyboard reaches the observation cap');
+    ok(await page.locator('#curve-summary').evaluate(el => el === document.activeElement), 'last observation moves focus to Identify a curve');
     console.log(checks + ' keyboard checks passed');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -365,9 +365,12 @@
       return;
     }
     if (n >= CFG.maxObservations) {
+      var hadFocus = document.activeElement === btn;
       btn.disabled = true;
       btn.textContent = 'All ' + CFG.maxObservations + ' observations used';
       note.textContent = 'You can keep trying curves; each wrong try costs 10 points.';
+      // The disabled button can no longer hold focus; move on to the next step.
+      if (hadFocus) document.querySelector('#curve-panel > summary').focus();
       return;
     }
     btn.disabled = false;
@@ -552,8 +555,14 @@
       : 'No directional predictions recorded. On your next run, predict before you observe.';
     var i = state.replayIndex, obs = state.observations, o = obs[i];
     $('replay-heading').textContent = 'Replay: observation ' + o.label + ' (' + (i + 1) + ' of ' + obs.length + ')';
-    $('prev').disabled = i === 0;
-    $('next').disabled = i === obs.length - 1;
+    var prev = $('prev'), next = $('next'), focused = document.activeElement;
+    prev.disabled = i === 0;
+    next.disabled = i === obs.length - 1;
+    // Keep keyboard focus when the button just pressed reaches the end and disables itself.
+    if ((focused === prev || focused === next) && focused.disabled) {
+      var other = focused === prev ? next : prev;
+      (other.disabled ? $('results-heading') : other).focus();
+    }
     $('replay-text').textContent = i === 0
       ? 'A is where the market started. The colored lines are the true supply and demand curves under A’s conditions.'
       : 'From ' + obs[i - 1].label + ' to ' + o.label + ', ' + lowerFirst(IW.describeStep(state.world, obs[i - 1], o).text);
