@@ -59,6 +59,7 @@ function ok(condition, text) { assert.ok(condition, text); checks++; }
   await page.locator('#compare-second').selectOption('1');
   await page.locator('#compare-draw').click();
   await page.locator('#check').click();
+  await page.locator('#finish').click();
   ok(await page.locator('#score').innerText()==='90', 'workbench retains original score');
   ok((await page.locator('#prediction-review').innerText()).includes('2 of 2'), 'correct directional predictions reviewed without score changes');
   await page.locator('#compare-first').selectOption('0');
@@ -73,6 +74,7 @@ function ok(condition, text) { assert.ok(condition, text); checks++; }
   const csv=fs.readFileSync(await download.path(),'utf8');
   ok(csv.includes("\"'=2+3\"") && csv.includes('My evidence is A and C.'), 'download preserves reflection and neutralizes formula');
   ok(csv.includes('"done","supply; demand",90,'), 'download includes completed score');
+  ok(csv.includes('"Third condition shifts","Third condition evidence"') && csv.trimEnd().endsWith('"My evidence is A and C.","",""'), 'download does not reveal an untested third condition');
   for(const width of [320,390,768,1440]) {
    await page.setViewportSize({width,height:1000});
    ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no overflow after finish at '+width);

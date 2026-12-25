@@ -42,7 +42,9 @@
     var header = ['World', 'Market', 'Point'].concat(c.variables.map(function (v) { return v.name; }),
       [c.price.title, c.quantity.title, 'Compared with', 'Predicted price direction',
        'Predicted quantity direction', 'Experiment reasoning', 'Phase', 'Curves identified',
-       'Final score (only after finish)', 'Reflection']);
+       'Final score (only after finish)', 'Reflection', 'Third condition shifts', 'Third condition evidence']);
+    // Only what the student has shown; the hidden role itself is never exported.
+    var role = record.role ? [record.role.name, record.role.pair.map(function (o) { return o.label; }).join(' and ')] : ['', ''];
     var rows = [header];
     record.observations.forEach(function (o) {
       var p = o.prediction || {}, base = record.observations[o.baseline];
@@ -50,7 +52,7 @@
         return c.variables[i].levels[level];
       }), [IW.toDisplay(c.price, o.P), IW.toDisplay(c.quantity, o.Q), base ? base.label : '',
         p.price || '', p.quantity || '', p.reason || '', record.phase,
-        record.found.join('; '), record.phase === 'done' ? record.score : '', record.reflection || '']));
+        record.found.join('; '), record.phase === 'done' ? record.score : '', record.reflection || ''], role));
     });
     return '\uFEFF' + rows.map(function (row) { return row.map(csvCell).join(','); }).join('\r\n') + '\r\n';
   }

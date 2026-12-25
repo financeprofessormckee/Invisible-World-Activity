@@ -34,6 +34,8 @@
       observations: [],
       wrong: 0,
       found: { supply: null, demand: null },
+      role: null,
+      rolesTried: [],
       draft: blankLine(),
       placeNext: 1,
       phase: 'play',
@@ -45,7 +47,7 @@
     document.querySelectorAll('details[open]').forEach(function (node) { node.open = false; });
     ['predict-price', 'predict-quantity', 'experiment-reason', 'reflection'].forEach(function (id) { $(id).value = ''; });
     drag = null; press = null;
-    ['attach', 'thru-1', 'thru-2'].forEach(function (id) { $(id).value = ''; });
+    ['attach', 'thru-1', 'thru-2', 'role-claim', 'role-first', 'role-second'].forEach(function (id) { $(id).value = ''; });
     addObservation();
     try { window.history.replaceState(null, '', worldUrl(world)); } catch (e) { /* file:// may refuse; the link still works */ }
     buildConditionControls();
@@ -58,8 +60,14 @@
     configureEndpointInputs();
     $('endpoint-units').textContent = 'Quantity: ' + unitWord(world.commodity.quantity) +
       '. Price: ' + unitWord(world.commodity.price) + '. Enter values within the graph’s axes.';
+    var third = world.commodity.variables[2].name;
+    $('role-name').textContent = '(' + thirdName() + ')';
+    $('role-intro').textContent = third + ' may shift supply, demand, both curves or neither in this world. Say which, and name two observations that differ only in ' +
+      thirdName() + ' as your evidence. A right answer wins back up to ' + CFG.roleRefund + ' points; a wrong one costs ' + CFG.wrongCost + '.';
+    $('role-claim-label').textContent = third + ' shifts';
     $('results').hidden = true;
     $('curve-feedback').textContent = '';
+    $('role-feedback').textContent = '';
     setKind(firstOpenKind());
     render();
   }
@@ -165,13 +173,21 @@
     ['predict-price', 'predict-quantity', 'experiment-reason'].forEach(function (id) { $(id).value = ''; });
     announce('Observation ' + o.label + ': price ' + fmtP(o.P) + ', quantity ' + fmtQ(o.Q) +
       '. Score ' + IW.runningScore(scoreState()) + '.');
+    if (allSettled()) { finish(); return; }
     render();
   }
 
   function scoreState() {
     return { observations: state.observations.length, wrong: state.wrong,
-      found: { supply: !!state.found.supply, demand: !!state.found.demand } };
+      found: { supply: !!state.found.supply, demand: !!state.found.demand }, role: !!state.role };
   }
+  function bothCurvesFound() { return !!(state.found.supply && state.found.demand); }
+  // The third condition is a live question until it is settled, or until it can no longer be tested.
+  function roleOpen() {
+    return !state.role && (state.observations.length < CFG.maxObservations || !!IW.controlledPair(state.observations, 2));
+  }
+  // The game ends by itself once nothing is left to settle.
+  function allSettled() { return bothCurvesFound() && !roleOpen(); }
 
   function currentKind() {
     var r = document.querySelector('input[name="kind"]:checked');
@@ -207,9 +223,11 @@
       state.found[kind] = { q1: state.draft.q1, p1: state.draft.p1, q2: state.draft.q2, p2: state.draft.p2, label: target.label };
       state.draft = blankLine();
       state.placeNext = 1;
-      fb.textContent = 'Correct: that is the ' + kind + ' curve under ' + target.label + '’s conditions.';
+      fb.textContent = 'Correct: that is the ' + kind + ' curve under ' + target.label + '’s conditions.' +
+        (bothCurvesFound() && !allSettled() ? ' You have both curves. One question is left: what does ' + thirdName() +
+          ' shift? Test it to win back up to ' + CFG.roleRefund + ' points, or choose Finish and explain.' : '');
       announce(fb.textContent);
-      if (state.found.supply && state.found.demand) { finish(); return; }
+      if (allSettled()) { finish(); return; }
       setKind(firstOpenKind());
     } else {
       state.wrong++;
@@ -217,6 +235,51 @@
       announce(fb.textContent + ' Score ' + IW.runningScore(scoreState()) + '.');
     }
     render();
+  }
+
+  /* ---------- The third condition ---------- */
+  function thirdName() { return lowerFirst(state.world.commodity.variables[2].name); }
+
+  function pickedObservation(id) {
+    var value = $(id).value;
+    return value === '' ? null : state.observations[Number(value)];
+  }
+
+  function checkRole(evt) {
+    evt.preventDefault();
+    if (state.phase !== 'play') return;
+    var fb = $('role-feedback'), select = $('role-claim'), claim = select.value;
+    var a = pickedObservation('role-first'), b = pickedObservation('role-second');
+    if (state.role) { fb.textContent = 'You have already shown what ' + thirdName() + ' shifts.'; announce(fb.textContent); return; }
+    var result = IW.gradeRole(state.world, claim, a, b, state.observations, state.found);
+    if (!result.valid) { fb.textContent = roleRefusal(result, a, b); announce(fb.textContent); return; }
+    if (result.correct) {
+      var before = IW.runningScore(scoreState());
+      state.role = { name: IW.ROLE_NAMES[claim], pair: a.label < b.label ? [a, b] : [b, a] };
+      var gain = IW.runningScore(scoreState()) - before;
+      fb.textContent = 'Correct: ' + thirdName() + ' shifts ' + state.role.name + ' in this world.' + (gain ? ' +' + gain + ' points.' : '');
+    } else {
+      state.wrong++;
+      state.rolesTried.push(claim);
+      fb.textContent = '“' + select.options[select.selectedIndex].text + '” is not what ' + thirdName() + ' shifts in this world. −' + CFG.wrongCost + ' points.';
+      select.value = '';
+    }
+    announce(fb.textContent + ' Score ' + IW.runningScore(scoreState()) + '.');
+    if (allSettled()) { finish(); return; }
+    render();
+  }
+
+  // Evidence that cannot settle the question is explained, never penalized.
+  function roleRefusal(result, a, b) {
+    if (result.error === 'incomplete') return 'Choose an answer and the two observations that show it.';
+    if (result.error === 'unchanged') return 'Both observations have the same ' + thirdName() + ', so they cannot show what it shifts. No points deducted.';
+    if (result.error === 'confounded') {
+      // Changes are listed in slider order, so the last one is the third condition itself.
+      var others = Lab.changes(state.world.commodity, a.settings, b.settings).slice(0, -1).map(function (v) { return lowerFirst(v.name); });
+      return a.label + ' and ' + b.label + ' also differ in ' + others.join(' and ') + ', so they do not isolate ' + thirdName() + '. No points deducted.';
+    }
+    return a.label + ' and ' + b.label + ' are not enough by themselves. Find the ' + result.needs + ' curve first, so you can tell whether ' +
+      result.needs + ' moved. No points deducted.';
   }
 
   function finish() {
@@ -339,6 +402,7 @@
     renderScore();
     renderObservePanel();
     renderCurvePanel();
+    renderRolePanel();
     renderLog();
     renderLab();
     renderGraph();
@@ -368,9 +432,9 @@
       var hadFocus = document.activeElement === btn;
       btn.disabled = true;
       btn.textContent = 'All ' + CFG.maxObservations + ' observations used';
-      note.textContent = 'You can keep trying curves; each wrong try costs 10 points.';
+      note.textContent = 'You can keep trying ' + (bothCurvesFound() ? 'to show what ' + thirdName() + ' shifts' : 'curves') + '; each wrong try costs 10 points.';
       // The disabled button can no longer hold focus; move on to the next step.
-      if (hadFocus) document.querySelector('#curve-panel > summary').focus();
+      if (hadFocus) $(bothCurvesFound() ? 'role-summary' : 'curve-summary').focus();
       return;
     }
     btn.disabled = false;
@@ -415,6 +479,15 @@
       if (state.found[k]) parts.push(k.charAt(0).toUpperCase() + k.slice(1) + ' found (under ' + state.found[k].label + '’s conditions).');
     });
     $('found').textContent = parts.join(' ');
+  }
+
+  function renderRolePanel() {
+    optionsFor($('role-first'), true);
+    optionsFor($('role-second'), true);
+    ['role-claim', 'role-first', 'role-second'].forEach(function (id) { $(id).disabled = !!state.role; });
+    Array.prototype.forEach.call($('role-claim').options, function (option) {
+      option.disabled = state.rolesTried.indexOf(option.value) !== -1;
+    });
   }
 
   function renderLog() {
@@ -523,7 +596,11 @@
     parts.push(state.observations.map(function (o) { return o.label + ' at price ' + fmtP(o.P) + ', quantity ' + fmtQ(o.Q); }).join('; ') + '.');
     ['supply', 'demand'].forEach(function (k) {
       var f = state.found[k];
-      if (f) parts.push('Your ' + k + ' curve runs ' + lineText(function (q) { return IW.linePriceAt(f, q); }) + '.');
+      if (!f) return;
+      parts.push('Your ' + k + ' curve runs ' + lineText(function (q) { return IW.linePriceAt(f, q); }) + '.');
+      // Say in words what the picture shows: which points the drawn curve passes through.
+      var on = state.observations.filter(function (o) { return Math.abs(IW.linePriceAt(f, o.Q) - o.P) < CFG.tolerance; });
+      if (on.length) parts.push('It passes through ' + on.map(function (o) { return o.label; }).join(', ') + '.');
     });
     if (revealed) {
       var o = state.observations[state.replayIndex];
@@ -544,8 +621,12 @@
     $('breakdown').textContent = 'Started at ' + CFG.startScore +
       ', −' + sc.observationPenalty + ' for ' + extra + ' extra observation' + (extra === 1 ? '' : 's') +
       ', −' + sc.wrongPenalty + ' for ' + state.wrong + ' wrong tr' + (state.wrong === 1 ? 'y' : 'ies') +
+      (sc.roleRefund ? ', +' + sc.roleRefund + ' for showing what ' + thirdName() + ' shifts' : '') +
       '; running score ' + sc.running + ' (minimum 0). ' + found;
-    $('role-reveal').textContent = IW.ambiguousExplanation(state.world);
+    var test = state.role ? state.role.pair : IW.controlledPair(state.observations, 2);
+    $('role-reveal').textContent = IW.ambiguousExplanation(state.world) + ' ' + (test
+      ? 'Compare ' + test[0].label + ' and ' + test[1].label + ': ' + lowerFirst(IW.describeStep(state.world, test[0], test[1]).text)
+      : 'Your observations could not show this: no two of them differ only in ' + thirdName() + '.');
     var predictions = state.observations.reduce(function (all, point) {
       return all.concat(Lab.predictionResult(state.observations, point));
     }, []);
@@ -601,6 +682,7 @@
     $('restore-baseline').disabled = state.phase === 'done';
     var count = (state.found.supply ? 1 : 0) + (state.found.demand ? 1 : 0);
     $('progress-copy').textContent = count + ' of 2 curves identified' +
+      (state.role ? ' · ' + thirdName() + ' shifts ' + state.role.name : state.phase === 'done' ? '' : ' · ' + thirdName() + '’s effect unknown') +
       (state.phase === 'done' ? ' · investigation complete' : ' · ' + (CFG.maxObservations - state.observations.length) + ' observations left');
     renderComparison();
   }
@@ -641,6 +723,7 @@
     var record = { commodity: state.world.commodity, code: state.world.code,
       observations: state.observations, phase: state.phase,
       found: ['supply', 'demand'].filter(function (kind) { return !!state.found[kind]; }),
+      role: state.role,
       score: IW.finalScore(scoreState()).final, reflection: $('reflection').value };
     var blob = new Blob([Lab.csvRecord(record)], { type: 'text/csv;charset=utf-8' });
     var url = URL.createObjectURL(blob), link = document.createElement('a');
@@ -683,6 +766,14 @@
       announce('Line prepared from the selected pair. Expand Identify a curve to choose and check your answer.');
     });
     $('export-csv').addEventListener('click', exportRecord);
+    // Naming the evidence highlights that pair on the graph, as comparing it does.
+    ['role-first', 'role-second'].forEach(function (id) {
+      $(id).addEventListener('change', function () {
+        if ($('role-first').value === '' || $('role-second').value === '') return;
+        state.compare = [Number($('role-first').value), Number($('role-second').value)];
+        renderLab(); renderGraph();
+      });
+    });
   }
 
   /* ---------- Wiring ---------- */
@@ -713,6 +804,7 @@
     });
     $('observe').addEventListener('click', observe);
     $('curve-form').addEventListener('submit', checkCurve);
+    $('role-form').addEventListener('submit', checkRole);
     $('thru-apply').addEventListener('click', drawThrough);
     $('clear-line').addEventListener('click', function () {
       state.draft = blankLine(); state.placeNext = 1;

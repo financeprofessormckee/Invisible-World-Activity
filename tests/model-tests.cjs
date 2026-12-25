@@ -149,5 +149,73 @@ ok(IW.formatAxis(IW.getCommodity('homes').quantity, 123.4) === '1,234 homes', 'h
   ok(!IW.gradeCurve(w, backwards, 'supply', A.settings, [A, almost]).correct, 'downward line cannot be supply');
 }
 
+// 10. The third condition: a claim is graded only on evidence that can settle it.
+{
+  const NONE = { supply: null, demand: null }, roles = IW.AMBIGUOUS_ROLES, met = {};
+  // A student who reasons only from the observed points, never from the hidden parameters.
+  const onLine = (a, b, x) => Math.abs(IW.linePriceAt(IW.lineThrough(a, b), x.Q) - x.P) < 1e-6;
+  for (const c of IW.COMMODITIES) {
+    for (const seed of SEEDS.slice(0, 200)) {
+      const w = IW.createWorld(c.id, seed), id = `${c.id} ${seed} ${w.ambiguousRole}`;
+      const A = obs(w, [2, 2, 2], 0), B = obs(w, [3, 2, 2], 1), C = obs(w, [2, 3, 2], 2), D = obs(w, [2, 2, 3], 3);
+      const onDemand = onLine(A, B, D), onSupply = onLine(A, C, D);
+      const deduced = onDemand && onSupply ? 'neither' : onDemand ? 'supply' : onSupply ? 'demand' : 'both';
+      ok(roles.every((r) => {
+        const g = IW.gradeRole(w, r, A, D, [A, B, C, D], NONE);
+        return g.valid && g.correct === (r === deduced);
+      }), `${id} exactly the deducible role is accepted`);
+      if (deduced === 'neither') {
+        ok(roles.every((r) => IW.gradeRole(w, r, A, D, [A, D], NONE).valid), `${id} an unmoved point settles the question by itself`);
+        continue;
+      }
+      /* A and D alone leave one curve undecided. Redraw that curve so that it did move if it had not, or did not if
+         it had: this twin world has a different role but the same three points, so no one could tell them apart. */
+      const falling = (D.P - A.P) * (D.Q - A.Q) < 0;
+      const [kind, slope, intercept, sign, shifter, seen, missing] = falling
+        ? ['demand', 'Bd', 'Ad0', 1, 1, C, B] : ['supply', 'Bs', 'As0', -1, 0, B, C];
+      const twin = { ...w, effects: w.effects.map((e) => ({ ...e })),
+        ambiguousRole: w.ambiguousRole !== 'both' ? 'both' : falling ? 'supply' : 'demand' };
+      twin[slope] = w.ambiguousRole === 'both' ? -sign * (D.Q - A.Q) / (D.P - A.P) : w[slope] * (w[slope] > 3 ? 0.8 : 1.2);
+      const through = (o) => o.Q + sign * twin[slope] * o.P;
+      twin[intercept] = through(A);
+      twin.effects[shifter][kind] = through(seen) - through(A);
+      twin.effects[2][kind] = through(D) - through(A);
+      ok([A, seen, D].every((o) => {
+        const e = IW.equilibrium(twin, o.settings);
+        return Math.abs(e.P - o.P) < 1e-9 && Math.abs(e.Q - o.Q) < 1e-9;
+      }), `${id} twin ${twin.ambiguousRole} world shows the same points`);
+      ok([w, twin].every((world) => roles.every((r) => {
+        const g = IW.gradeRole(world, r, A, D, [A, seen, D], NONE);
+        return !g.valid && g.error === 'curve' && g.needs === kind;
+      })), `${id} undecided evidence is refused, and the refusal does not give the role away`);
+      // Tracing the undecided curve, or having identified it, settles the question.
+      ok(IW.gradeRole(w, deduced, A, D, [A, missing, D], NONE).correct, `${id} settled by tracing ${kind}`);
+      ok(IW.gradeRole(w, deduced, A, D, [A, D], { ...NONE, [kind]: {} }).correct, `${id} settled by an identified ${kind} curve`);
+      met[w.ambiguousRole] = met[deduced + ' ' + kind] = true;
+    }
+  }
+  ok(met.supply && met.demand && met['both demand'] && met['both supply'], 'every kind of undecided evidence occurs: ' + Object.keys(met));
+
+  const w = worldWithRole('both');
+  const A = obs(w, [2, 2, 2], 0), B = obs(w, [3, 2, 2], 1), D = obs(w, [2, 2, 3], 2), E = obs(w, [3, 3, 3], 3), F = obs(w, [3, 2, 4], 4);
+  const refusal = (role, a, b) => IW.gradeRole(w, role, a, b, [A, B, D, E, F], NONE).error;
+  ok(refusal('both', A, B) === 'unchanged' && refusal('both', A, A) === 'unchanged', 'a pair with the same third condition is refused');
+  ok(refusal('both', B, D) === 'confounded' && refusal('both', A, E) === 'confounded', 'a pair that also differs elsewhere is refused');
+  ok(refusal('', A, D) === 'incomplete' && refusal('both', A, null) === 'incomplete', 'a missing answer or observation is refused');
+  ok(refusal('both', B, F) === undefined && IW.gradeRole(w, 'both', F, B, [A, B, F], NONE).correct, 'the pair need not include A, in either order');
+  ok(IW.controlledPair([A, B, E], 2) === null, 'no pair isolates the third condition');
+  const isolates = (list, variable, first, second) => { const pair = IW.controlledPair(list, variable); return pair[0] === first && pair[1] === second; };
+  ok(isolates([A, B, E, F], 2, B, F) && isolates([A, E, B], 0, A, B), 'finds the pair that isolates a condition');
+
+  // Testing the third condition can now pay for itself, but never lifts a score above 100 or rescues a game without a curve.
+  const f = (observations, wrong, s, d, role) => IW.finalScore({ observations, wrong, found: { supply: s, demand: d }, role });
+  ok(f(3, 0, true, true, false).final === 90 && f(4, 0, true, true, false).final === 85 && f(4, 0, true, true, true).final === 95,
+    'best scores: 90 untested, 85 tested but unanswered, 95 shown');
+  ok(f(2, 0, true, false, true).running === 100 && f(2, 0, true, false, true).roleRefund === 5, 'only spent points come back');
+  ok(f(5, 1, true, false, true).final === 40, 'one curve halves: (100-20-10+10)/2 = 40');
+  ok(f(4, 0, false, false, true).final === 0, 'the third condition alone still scores 0');
+  ok(f(12, 9, true, true, true).final === 0, 'floor at 0 with the refund');
+}
+
 console.log(`${checks} checks, ${failures} failures`);
 process.exit(failures ? 1 : 0);

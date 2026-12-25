@@ -32,11 +32,12 @@
           <li>A is the starting market equilibrium. Change a slider and choose <strong>Observe</strong> to record another point.</li>
           <li>Hold conditions fixed deliberately. Restore any observation's conditions to start a different experiment.</li>
           <li>Expand <strong>Identify a curve</strong> when ready. Choose supply or demand, the observation whose conditions it describes, and two points for your line.</li>
-          <li>You start with 100 points: each extra observation costs 5 and each wrong curve costs 10. You can record 12 observations. The score never falls below zero.</li>
-          <li>Find both curves for your full score, one for half, or finish to see the explanation.</li>
+          <li>Expand <strong>Test the third condition</strong> to say what it shifts. Your evidence is two observations that differ only in that condition.</li>
+          <li>You start with 100 points: each extra observation costs 5 and each wrong answer costs 10. Showing what the third condition shifts wins back up to 10. You can record 12 observations. The score never falls below zero.</li>
+          <li>Find both curves for your full score or one for half. The game ends when you have settled both curves and the third condition, or when you choose <strong>Finish and explain</strong>.</li>
         </ol>
         <p class="small">This model uses straight, parallel-shifting curves. One condition shifts supply only, another demand only, and the third may shift either, both, or neither. Its role changes between worlds.</p>
-        <details class="hint"><summary>Hint</summary><p>A supply shift traces the unchanged demand curve; a demand shift traces the unchanged supply curve. Test the third condition rather than assuming its role.</p></details>
+        <details class="hint"><summary>Hint</summary><p>A supply shift traces the unchanged demand curve; a demand shift traces the unchanged supply curve. Test the third condition rather than assuming its role: change it alone, then see whether the new point stays on a curve you have found.</p></details>
       </details>
       <details class="world-settings">
         <summary>World settings</summary>
@@ -118,6 +119,18 @@
           </form>
           <p class="found" id="found"></p>
           <button type="button" id="finish" class="btn btn--quiet">Finish and explain</button>
+        </div>
+      </details>
+      <details class="tool" id="role-panel">
+        <summary id="role-summary">Test the third condition <span class="muted" id="role-name"></span></summary>
+        <div class="tool-content">
+          <p class="small" id="role-intro"></p>
+          <form id="role-form">
+            <div class="field"><label for="role-claim" id="role-claim-label">It shifts</label><select id="role-claim"><option value="">—</option><option value="supply">Supply only</option><option value="demand">Demand only</option><option value="both">Both curves</option><option value="neither">Neither curve</option></select></div>
+            <div class="field"><span id="role-pair-label">Evidence: observations</span><select id="role-first" aria-labelledby="role-pair-label role-first-label"><option value="">—</option></select><span id="role-first-label" class="visually-hidden">first point</span><span aria-hidden="true">and</span><select id="role-second" aria-labelledby="role-pair-label role-second-label"><option value="">—</option></select><span id="role-second-label" class="visually-hidden">second point</span></div>
+            <button type="submit" id="role-check" class="btn btn--primary">Check answer</button>
+            <p id="role-feedback" class="note"></p>
+          </form>
         </div>
       </details>
       <details class="tool" id="comparison-tool">

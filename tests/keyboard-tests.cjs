@@ -47,6 +47,8 @@ function ok(value, message) { assert.ok(value, message); checks++; }
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
     await tabTo('thru-apply'); await page.keyboard.press('Enter');
     await tabTo('check'); await page.keyboard.press('Enter');
+    ok(await page.locator('#check').evaluate(el => el === document.activeElement), 'second curve leaves focus in place while the third condition is open');
+    await tabTo('finish'); await page.keyboard.press('Enter');
     ok(await page.locator('#results').isVisible(), 'keyboard-only game completes');
     ok(await page.locator('#score').innerText() === '90', 'keyboard score remains 90');
     ok(await page.locator('#results-heading').evaluate(el => el === document.activeElement), 'completion focuses results');
@@ -72,6 +74,33 @@ function ok(value, message) { assert.ok(value, message); checks++; }
     for (let n = 1; n < IW.CONFIG.maxObservations; n++) await page.keyboard.press('Enter');
     ok(await page.locator('#log tbody tr').count() === IW.CONFIG.maxObservations, 'keyboard reaches the observation cap');
     ok(await page.locator('#curve-summary').evaluate(el => el === document.activeElement), 'last observation moves focus to Identify a curve');
+    // Show what the third condition shifts, by keyboard only: B, C and D each change one condition from A.
+    await page.goto(url + '?good=wool&seed=CLASS1');
+    for (const i of [2, 0, 1]) {
+      await tabTo('log-action-0'); await page.keyboard.press('Enter');
+      await tabTo('var-' + i); await page.keyboard.press(world.initial[i] === 4 ? 'Home' : 'End');
+      await tabTo('observe'); await page.keyboard.press('Enter');
+    }
+    const choose = async (id, downs) => {
+      await tabTo(id); await page.keyboard.press('Home');
+      for (let n = 0; n < downs; n++) await page.keyboard.press('ArrowDown');
+    };
+    await tabTo('curve-summary'); await page.keyboard.press('Enter');
+    for (const second of [4, 3]) {   // supply through A and D, then demand through A and C
+      await choose('thru-1', 1); await choose('thru-2', second);
+      await tabTo('thru-apply'); await page.keyboard.press('Enter');
+      await tabTo('check'); await page.keyboard.press('Enter');
+    }
+    await tabTo('role-summary'); await page.keyboard.press('Enter');
+    await tabTo('role-check'); await page.keyboard.press('Enter');
+    ok((await page.locator('#role-feedback').innerText()).includes('Choose an answer'), 'an empty answer is explained');
+    ok(await page.locator('#role-check').evaluate(el => el === document.activeElement), 'a refused answer keeps focus on Check answer');
+    await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Choose an answer'));
+    await choose('role-claim', 1); await choose('role-first', 1); await choose('role-second', 2);
+    ok(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle !== 'none'), 'visible focus on the evidence menus');
+    await tabTo('role-check'); await page.keyboard.press('Enter');
+    ok(world.ambiguousRole === 'supply' && await page.locator('#score').innerText() === '95', 'third condition shown by keyboard for 95 points');
+    ok(await page.locator('#results-heading').evaluate(el => el === document.activeElement), 'settling everything focuses results');
     console.log(checks + ' keyboard checks passed');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
