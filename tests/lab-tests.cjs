@@ -21,6 +21,9 @@ for (const c of IW.COMMODITIES) {
   ok(csv.includes('"play","","",""'), 'final score absent until finish');
   record.phase='done';record.found=['demand'];record.score=48;record.reflection='A and B hold demand fixed.';
   ok(Lab.csvRecord(record).includes('"done","demand",48,"A and B hold demand fixed."'), 'finished CSV includes score and reflection');
+  ok(Lab.csvRecord(record).split('\r\n')[1].endsWith('"A and B hold demand fixed.","",""'), 'an unshown third condition stays blank even after finishing');
+  record.role = { name:'supply only', pair:[a,b] };
+  ok(Lab.csvRecord(record).split('\r\n')[2].endsWith('"supply only","A and B"'), 'CSV records what the student showed and the evidence for it');
 }
 for(const dangerous of ['=SUM(1,2)','+1','-2','@SUM(A1)','\t=1','\n=1','   =1'])
   ok(Lab.csvCell(dangerous).startsWith('"\''), 'spreadsheet formula prefix neutralized');

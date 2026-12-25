@@ -19,7 +19,8 @@ This activity is a browser adaptation of Proposal 5 in David Friedman's
 
 * **Hidden linear curves:** Qs = As + Bs·P and Qd = Ad − Bd·P on a 0–200 grid, randomized for every world.
 * **Identification:** a supply-only shifter traces demand and a demand-only shifter traces supply. This is the logic of instrumental variables, including testing (not assuming) the exclusion restriction.
-* **Scoring:** start at 100, −5 per extra observation, −10 per wrong curve; the replay reveals the true curves.
+* **The third condition:** students say what it shifts and name the two observations that show it. A claim their evidence cannot settle is refused without a penalty, with the reason.
+* **Scoring:** start at 100, −5 per extra observation, −10 per wrong answer, and up to 10 points back for showing what the third condition shifts; the replay reveals the true curves.
 
 The full model, its adaptations from Friedman's description, and acceptance cases are in
 [SPECIFICATION.md](SPECIFICATION.md). The recorded source brief is in [DESIGN.md](DESIGN.md).

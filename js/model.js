@@ -16,6 +16,7 @@
     startScore: 100,
     observationCost: 5,
     wrongCost: 10,
+    roleRefund: 10,        // showing what the third condition shifts wins back up to this many spent points
     maxObservations: 12,
     tolerance: 3,          // grid units of price (1.5% of the price axis)
     gradePadding: 10,      // grading window extends this far beyond the observed quantities
@@ -26,6 +27,7 @@
     snapDistance: 6        // pointer clicks this close to an observation snap onto it
   };
   var AMBIGUOUS_ROLES = ['supply', 'demand', 'both', 'neither'];
+  var ROLE_NAMES = { supply: 'supply only', demand: 'demand only', both: 'both curves', neither: 'neither curve' };
 
   var COMMODITIES = [
     {
@@ -281,11 +283,51 @@
     return { valid: true, correct: direction && dev <= CONFIG.tolerance, deviation: dev, window: win };
   }
 
+  /* ---------- Testing the third condition ---------- */
+  // Do two observations differ in this condition and in nothing else?
+  function differOnlyIn(a, b, variable) {
+    return [0, 1, 2].every(function (i) { return (a.settings[i] !== b.settings[i]) === (i === variable); });
+  }
+
+  // The first two observations that isolate a condition, or null.
+  function controlledPair(observations, variable) {
+    for (var i = 0; i < observations.length; i++)
+      for (var j = i + 1; j < observations.length; j++)
+        if (differOnlyIn(observations[i], observations[j], variable)) return [observations[i], observations[j]];
+    return null;
+  }
+
+  /* Grade a claim about what the third condition shifts, on the evidence of observations a and b.
+     Like gradeCurve, this refuses without a penalty when the evidence cannot settle the question.
+     found: { supply, demand }, truthy for each curve the student has already identified. */
+  function gradeRole(world, role, a, b, observations, found) {
+    if (AMBIGUOUS_ROLES.indexOf(role) === -1 || !a || !b) return { valid: false, error: 'incomplete' };
+    if (a.settings[2] === b.settings[2]) return { valid: false, error: 'unchanged' };
+    if (!differOnlyIn(a, b, 2)) return { valid: false, error: 'confounded' };
+    /* If the point moved, its direction shows one curve that shifted: supply if price and quantity moved in
+       opposite directions, demand if they moved together. Whether the other curve shifted too cannot be told
+       without knowing that curve, so the student must have identified it or taken two observations that trace it
+       (condition 0 shifts supply only, so it traces demand; condition 1 traces supply). */
+    var move = (b.P - a.P) * (b.Q - a.Q);
+    var needs = same(move, 0) ? null : move < 0 ? 'demand' : 'supply';
+    if (needs && !found[needs] && !controlledPair(observations, needs === 'demand' ? 0 : 1))
+      return { valid: false, error: 'curve', needs: needs };
+    return { valid: true, correct: role === world.ambiguousRole };
+  }
+
   /* ---------- Scoring ---------- */
-  // state: { observations: n, wrong: n, found: { supply: bool, demand: bool } }
+  // state: { observations: n, wrong: n, found: { supply: bool, demand: bool }, role: bool }
+  function pointsSpent(state) {
+    return CONFIG.observationCost * Math.max(0, state.observations - 1) + CONFIG.wrongCost * state.wrong;
+  }
+
+  // Showing the third condition's role repays spent points, so the score never passes startScore.
+  function roleRefund(state) {
+    return state.role ? Math.min(CONFIG.roleRefund, pointsSpent(state)) : 0;
+  }
+
   function runningScore(state) {
-    var s = CONFIG.startScore - CONFIG.observationCost * Math.max(0, state.observations - 1) - CONFIG.wrongCost * state.wrong;
-    return Math.max(0, s);
+    return Math.max(0, CONFIG.startScore - pointsSpent(state) + roleRefund(state));
   }
 
   function finalScore(state) {
@@ -297,6 +339,7 @@
       curvesFound: count,
       observationPenalty: CONFIG.observationCost * Math.max(0, state.observations - 1),
       wrongPenalty: CONFIG.wrongCost * state.wrong,
+      roleRefund: roleRefund(state),
       final: final
     };
   }
@@ -372,6 +415,7 @@
     CONFIG: CONFIG,
     COMMODITIES: COMMODITIES,
     AMBIGUOUS_ROLES: AMBIGUOUS_ROLES,
+    ROLE_NAMES: ROLE_NAMES,
     getCommodity: getCommodity,
     randomCode: randomCode,
     normalizeCode: normalizeCode,
@@ -389,6 +433,8 @@
     lineThrough: lineThrough,
     gradeWindow: gradeWindow,
     gradeCurve: gradeCurve,
+    controlledPair: controlledPair,
+    gradeRole: gradeRole,
     runningScore: runningScore,
     finalScore: finalScore,
     describeStep: describeStep,
